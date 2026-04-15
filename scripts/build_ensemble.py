@@ -1,4 +1,5 @@
-"""Quick script to build stacking meta-learner and update metadata using existing trained artifacts."""
+# build_ensemble.py - builds the stacking meta-learner using already-trained models
+# basically we take predictions from all 4 models and train a LogisticRegression on top
 import gc, json, os, sys, time
 import numpy as np
 import pandas as pd

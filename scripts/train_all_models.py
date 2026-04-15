@@ -1,7 +1,6 @@
-"""
-Train the full pipeline: 3 ML models + BiLSTM + DistilBERT + Stacking Ensemble.
-Monkey-patches SSL to bypass corporate proxy issues.
-"""
+# train_all_models.py
+# trains everything from scratch: ML models, BiLSTM, DistilBERT, and stacking ensemble
+# note: the SSL monkey-patch is needed because my corporate wifi blocks huggingface downloads
 import gc, json, os, sys, time
 from datetime import datetime
 from pathlib import Path

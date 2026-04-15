@@ -1,4 +1,5 @@
-"""Download and merge 3 fake news datasets."""
+# download_datasets.py
+# downloads WELFake + ISOT + FakeNewsNet from kaggle and merges them
 import kagglehub, pandas as pd, os
 
 print("Downloading WELFake...")

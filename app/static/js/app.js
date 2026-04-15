@@ -1,14 +1,10 @@
-/* ==========================================================================
-   Hybrid Fake News Detector — Client-Side Application
-   All dashboard data is fetched from JSON API and rendered dynamically.
-   ========================================================================== */
+// app.js - handles all the dashboard frontend logic
+// fetches data from the flask API and renders everything
 
 (() => {
 "use strict";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+// helpers
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (s) => {
@@ -58,9 +54,7 @@ function showToast(message, type = "success") {
     setTimeout(() => el.remove(), 5000);
 }
 
-// ---------------------------------------------------------------------------
-// Chart factory (reuse / destroy previous chart on same canvas)
-// ---------------------------------------------------------------------------
+// chart helper (reuses canvas or destroys old one)
 const chartInstances = new Map();
 
 function renderChart(canvas, type, title, labels, data) {
@@ -91,9 +85,7 @@ function renderChart(canvas, type, title, labels, data) {
     chartInstances.set(canvas, inst);
 }
 
-// ---------------------------------------------------------------------------
-// Dashboard page logic
-// ---------------------------------------------------------------------------
+// main dashboard page
 function initDashboard() {
     const form = $("#analyze-form");
     if (!form) return;               // not on dashboard page
@@ -447,9 +439,7 @@ function initDashboard() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// History page logic
-// ---------------------------------------------------------------------------
+// history page
 function initHistoryPage() {
     const tbody = $("#history-table-body");
     if (!tbody) return;
@@ -476,9 +466,7 @@ function initHistoryPage() {
     });
 }
 
-// ---------------------------------------------------------------------------
-// Scroll-based fade-in for static cards (home / auth pages)
-// ---------------------------------------------------------------------------
+// fade in animation for cards
 function initFadeIn() {
     const cards = $$(".card, .metric-card, .sub-card, .feature-card");
     if (!("IntersectionObserver" in window) || !cards.length) return;
@@ -490,9 +478,7 @@ function initFadeIn() {
     cards.forEach(c => { c.classList.add("fade-in"); obs.observe(c); });
 }
 
-// ---------------------------------------------------------------------------
-// Boot
-// ---------------------------------------------------------------------------
+// start everything when page loads
 document.addEventListener("DOMContentLoaded", () => {
     initDashboard();
     initHistoryPage();

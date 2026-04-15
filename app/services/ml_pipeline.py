@@ -1,5 +1,10 @@
+# ml_pipeline.py
+# this file has all the model training and prediction logic
+# ref: sklearn docs, keras docs, some stackoverflow answers lol
+
 from __future__ import annotations
 
+import copy
 import json
 import math
 from datetime import datetime
@@ -19,11 +24,13 @@ from .preprocessing import get_word_frequency, preprocess_text
 
 
 class HybridFakeNewsService:
+    """Main class that handles everything related to the ML pipeline."""
+
     def __init__(self, app=None):
         self.app = None
         self.artifact_dir = None
         self.dataset_path = None
-        # In-memory caches — loaded once, reused across requests
+        # keep these in memory so we dont have to load from disk every request
         self._vectorizer = None
         self._ml_models = None
         self._dl_tokenizer = None
@@ -35,6 +42,7 @@ class HybridFakeNewsService:
 
     @classmethod
     def from_app(cls, app) -> "HybridFakeNewsService":
+        # make sure we reuse the same instance so models stay in memory
         detector = app.extensions.get("hybrid_detector")
         if detector is None:
             detector = cls(app)
@@ -47,6 +55,7 @@ class HybridFakeNewsService:
         self.dataset_path = Path(app.config["DATASET_PATH"])
 
     def ensure_model_artifacts(self) -> None:
+        # if any of these files are missing we have to retrain everything
         required_files = [
             self.artifact_dir / "vectorizer.joblib",
             self.artifact_dir / "ml_models.joblib",
@@ -60,6 +69,7 @@ class HybridFakeNewsService:
         self.train_models()
 
     def train_models(self) -> None:
+        # WARNING: this is slow! only runs when model files are missing
         from tensorflow.keras.callbacks import EarlyStopping
         from tensorflow.keras.layers import LSTM, Bidirectional, Dense, Dropout, Embedding
         from tensorflow.keras.models import Sequential
@@ -68,15 +78,15 @@ class HybridFakeNewsService:
 
         self.artifact_dir.mkdir(parents=True, exist_ok=True)
 
-        MAX_TRAINING_SAMPLES = 20000
+        MAX_TRAINING_SAMPLES = 20000  # dont go higher, my laptop cant handle it
 
         dataset = pd.read_csv(self.dataset_path)
-        # Drop unnamed index columns from WELFake-style CSVs
+        # WELFake has some weird unnamed index columns
         dataset = dataset.loc[:, ~dataset.columns.str.contains("^Unnamed")]
         dataset = dataset.dropna(subset=["text", "label"])
         dataset["label"] = dataset["label"].astype(int)
 
-        # Stratified sample to keep training time practical
+        # take a random subset if the dataset is too large
         if len(dataset) > MAX_TRAINING_SAMPLES:
             dataset = (
                 dataset.groupby("label", group_keys=False)
@@ -94,10 +104,12 @@ class HybridFakeNewsService:
             stratify=dataset["label"].astype(int),
         )
 
+        # convert text to tfidf features (unigrams + bigrams)
         vectorizer = TfidfVectorizer(max_features=5000, ngram_range=(1, 2))
         x_train_tfidf = vectorizer.fit_transform(x_train)
         x_test_tfidf = vectorizer.transform(x_test)
 
+        # --- train the three ML models ---
         logistic_model = LogisticRegression(max_iter=2000)
         logistic_model.fit(x_train_tfidf, y_train)
 
@@ -113,11 +125,13 @@ class HybridFakeNewsService:
             "naive_bayes": nb_model,
         }
 
+        # check how each model does on test data
         ml_results = {}
         for name, model in ml_models.items():
             if hasattr(model, "predict_proba"):
                 probabilities = model.predict_proba(x_test_tfidf)[:, 1]
             else:
+                # SVM doesnt give probabilities directly, have to convert
                 margins = model.decision_function(x_test_tfidf)
                 probabilities = 1 / (1 + np.exp(-margins))
             predictions = (probabilities >= 0.5).astype(int)
@@ -125,6 +139,8 @@ class HybridFakeNewsService:
 
         best_ml_name = max(ml_results, key=lambda name: ml_results[name]["f1_score"])
 
+        # --- BiLSTM part ---
+        # tokenize for the neural network (separate from tfidf)
         tokenizer = Tokenizer(num_words=8000, oov_token="<OOV>")
         tokenizer.fit_on_texts(x_train.tolist())
         x_train_seq = pad_sequences(tokenizer.texts_to_sequences(x_train.tolist()), maxlen=200, padding="post")
@@ -154,7 +170,8 @@ class HybridFakeNewsService:
         dl_predictions = (dl_probabilities >= 0.5).astype(int)
         dl_results = self._compute_metrics(y_test, dl_predictions)
 
-        # Compute per-model F1 weights for full 4-model ensemble
+        # calculate how much each model should contribute to ensemble
+        # better f1 = higher weight (makes sense right?)
         all_f1 = {name: ml_results[name]["f1_score"] for name in ml_results}
         all_f1["bilstm"] = dl_results["f1_score"]
         total_f1 = max(sum(all_f1.values()), 0.001)
@@ -181,6 +198,7 @@ class HybridFakeNewsService:
             "per_model_weights": per_model_weights,
         }
 
+        # save everything so we dont have to retrain next time
         joblib.dump(vectorizer, self.artifact_dir / "vectorizer.joblib")
         joblib.dump(ml_models, self.artifact_dir / "ml_models.joblib")
         joblib.dump(tokenizer, self.artifact_dir / "dl_tokenizer.joblib")
@@ -188,7 +206,7 @@ class HybridFakeNewsService:
         (self.artifact_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
     def _load_artifacts(self) -> None:
-        """Load all model artifacts into memory once."""
+        # loads models from disk into RAM (first time only, then cached)
         if self._metadata is not None:
             return
         from tensorflow.keras.models import load_model as keras_load_model
@@ -205,31 +223,32 @@ class HybridFakeNewsService:
         )
 
     def get_metrics(self) -> dict:
+        # sends model stats to the dashboard
+        # deepcopy so we dont corrupt the cached version (learned this the hard way)
         self.ensure_model_artifacts()
         self._load_artifacts()
-        meta = dict(self._metadata)
+        meta = copy.deepcopy(self._metadata)
 
-        # Enrich with model architecture details and hyperparameters
+        # build up detailed info for each model to show on frontend
         model_details = []
 
-        # --- ML models ---
         ml_param_map = {
             "logistic_regression": {
                 "display_name": "Logistic Regression",
                 "type": "ML — Linear Classifier",
-                "description": "Probabilistic linear model that learns a decision boundary using log-odds. Outputs calibrated probabilities via sigmoid.",
+                "description": "Standard logistic regression with L2 penalty. Outputs class probabilities directly.",
                 "params": {"max_iter": 2000, "solver": "lbfgs", "penalty": "l2"},
             },
             "linear_svm": {
                 "display_name": "Linear SVM",
                 "type": "ML — Support Vector Machine",
-                "description": "Finds the maximum-margin hyperplane separating fake and real classes. Probabilities estimated via Platt scaling on decision_function.",
+                "description": "Linear classifier that maximizes the margin between classes. Converted decision scores to probs with sigmoid.",
                 "params": {"loss": "squared_hinge", "penalty": "l2", "max_iter": 1000},
             },
             "naive_bayes": {
                 "display_name": "Multinomial Naive Bayes",
                 "type": "ML — Probabilistic Classifier",
-                "description": "Applies Bayes' theorem assuming feature independence. Naturally suited for word-count / TF-IDF features.",
+                "description": "Probabilistic classifier based on Bayes theorem. Assumes feature independence which works ok for text.",
                 "params": {"alpha": 1.0, "fit_prior": True},
             },
         }
@@ -246,12 +265,12 @@ class HybridFakeNewsService:
                 "metrics": metrics,
             })
 
-        # --- DL model ---
+        # deep learning model info
         model_details.append({
             "key": "bilstm",
             "display_name": "Bidirectional LSTM",
             "model_type": "DL — Deep Learning",
-            "description": "Sequential neural network: Embedding → Bidirectional LSTM → Dense layers. Captures long-range contextual dependencies in text.",
+            "description": "Embedding + BiLSTM + Dense layers. Reads text both forward and backward for better context understanding.",
             "hyperparameters": {
                 "embedding_dim": 64,
                 "vocab_size": 8000,
@@ -269,14 +288,14 @@ class HybridFakeNewsService:
             "metrics": meta.get("performance", {}).get("dl", {}),
         })
 
-        # --- Stacking Ensemble ---
+        # stacking ensemble info (only show if we actually have it)
         stacking_perf = meta.get("performance", {}).get("stacking_ensemble", {})
         if stacking_perf:
             model_details.append({
                 "key": "stacking_ensemble",
                 "display_name": "Stacking Ensemble",
                 "model_type": "Ensemble — Meta-Learner",
-                "description": "Logistic Regression meta-learner trained on probability outputs of all 4 base models. Learns optimal combination weights from data.",
+                "description": "Logistic regression trained on base model outputs. Learns optimal combination from data instead of fixed weights.",
                 "hyperparameters": {
                     "meta_model": "LogisticRegression",
                     "base_models": "LR + SVM + NB + BiLSTM",
@@ -287,22 +306,22 @@ class HybridFakeNewsService:
                 "metrics": stacking_perf,
             })
 
-        # --- Preprocessing / Vectorizer config ---
+        # text cleaning steps (same as in preprocessing.py)
         preprocessing_config = {
             "vectorizer": "TfidfVectorizer",
             "max_features": 5000,
             "ngram_range": "unigrams + bigrams (1, 2)",
             "steps": [
-                "Lowercase & strip HTML",
+                "Lowercase + remove HTML",
                 "Remove URLs, emails, digits",
-                "Tokenize (word-level)",
-                "Remove English stopwords",
-                "Lemmatize (WordNet)",
+                "Word-level tokenization",
+                "Remove stopwords",
+                "Lemmatize with WordNet",
                 "Remove duplicate tokens",
             ],
         }
 
-        # --- Ensemble decision factors ---
+        # ensemble decision logic explanation
         weights = meta.get("ensemble_weights", {})
         per_model_w = meta.get("per_model_weights", {})
         decision_factors = {
@@ -310,8 +329,8 @@ class HybridFakeNewsService:
             "ml_weight": round(weights.get("ml", 0), 4),
             "dl_weight": round(weights.get("dl", 0), 4),
             "per_model_weights": {k: round(v, 4) for k, v in per_model_w.items()},
-            "fallback_rule": "If the max probability gap among all 4 models > 35%, the system selects the single best-performing model (by F1) instead of blending.",
-            "best_model_selection": "The ML model with the highest F1 score on the held-out test set is designated best_ml_model.",
+            "fallback_rule": "If models disagree a lot (gap > 35%), use the single best model instead.",
+            "best_model_selection": "Best ML = highest F1 score on test set.",
         }
 
         meta["model_details"] = model_details
@@ -320,6 +339,7 @@ class HybridFakeNewsService:
         return meta
 
     def analyze(self, title: str, raw_text: str) -> dict:
+        # run the full analysis pipeline on a news article
         self.ensure_model_artifacts()
         processed_text = preprocess_text(raw_text)
         if not processed_text:
@@ -333,10 +353,11 @@ class HybridFakeNewsService:
         best_ml_name = metadata["best_ml_model"]
         ml_result = all_ml_results[best_ml_name]
 
-        # --- Stacking meta-learner (primary ensemble method) ---
+        # stacking method is our best approach
         per_model_weights = metadata.get("per_model_weights", {})
         stacking_probability = None
         if self._meta_learner is not None:
+            # pass all model outputs as features to the meta-learner
             stack_input = np.array([[
                 all_ml_results["logistic_regression"]["probability"],
                 all_ml_results["linear_svm"]["probability"],
@@ -345,7 +366,7 @@ class HybridFakeNewsService:
             ]])
             stacking_probability = float(self._meta_learner.predict_proba(stack_input)[0][1])
 
-        # --- F1-weighted ensemble (fallback / comparison) ---
+        # fallback: weighted avg if stacking not available
         if per_model_weights:
             weighted_sum = 0.0
             for name, res in all_ml_results.items():
@@ -356,7 +377,7 @@ class HybridFakeNewsService:
         else:
             hybrid_probability = (weights["ml"] * ml_result["probability"]) + (weights["dl"] * dl_result["probability"])
 
-        # Use stacking ensemble as primary when available
+        # if models cant agree, just go with the best individual one
         all_probs = [res["probability"] for res in all_ml_results.values()] + [dl_result["probability"]]
         probability_gap = max(all_probs) - min(all_probs)
         use_best_model = probability_gap > 0.35
@@ -423,6 +444,7 @@ class HybridFakeNewsService:
             "ensemble_weight": round(per_model_weights.get("bilstm", 0), 4),
         })
 
+        # build insights list for the dashboard
         insights = [
             f"Final classification used the {selected_strategy} strategy.",
             decision_reason,
@@ -433,7 +455,7 @@ class HybridFakeNewsService:
         insights.extend([
             f"BiLSTM (weight {per_model_weights.get('bilstm', 0):.2f}) estimated {dl_prob*100:.2f}% fake probability.",
             f"The weighted ensemble probability was {hybrid_probability*100:.2f}%.",
-            "Influential keywords are derived from TF-IDF × model coefficient contributions.",
+            "Influential keywords come from TF-IDF * model coefficient values.",
             f"Top words pushing toward Fake: {', '.join(fake_supporting_terms) if fake_supporting_terms else 'none identified'}.",
             f"Top words pushing toward Real: {', '.join(real_supporting_terms) if real_supporting_terms else 'none identified'}.",
         ])
@@ -469,7 +491,7 @@ class HybridFakeNewsService:
         }
 
     def _predict_all_ml(self, processed_text: str) -> dict:
-        """Run every ML model and return per-model results with split fake/real terms."""
+        # get predictions from all 3 ML models + extract important words
         self._load_artifacts()
         vectorizer = self._vectorizer
         models = self._ml_models
@@ -493,10 +515,9 @@ class HybridFakeNewsService:
                 feature_values = features.toarray()[0]
                 for index in non_zero_indices:
                     contribution_values.append((feature_names[index], feature_values[index] * coef_weights[index]))
-                # Positive contributions push toward fake (label 1)
+                # positive = pushes toward fake, negative = pushes toward real
                 sorted_by_score = sorted(contribution_values, key=lambda item: item[1], reverse=True)
                 fake_supporting_terms = [term for term, score in sorted_by_score if score > 0][:6]
-                # Negative contributions push toward real (label 0)
                 sorted_by_score_asc = sorted(contribution_values, key=lambda item: item[1])
                 real_supporting_terms = [term for term, score in sorted_by_score_asc if score < 0][:6]
 

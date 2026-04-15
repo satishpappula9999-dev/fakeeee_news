@@ -1,3 +1,6 @@
+# preprocessing.py - text cleaning functions
+# cleans up article text before feeding it to the models
+
 import re
 import string
 from collections import Counter

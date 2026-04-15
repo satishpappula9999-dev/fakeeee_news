@@ -1,3 +1,4 @@
+# app factory
 from flask import Flask
 
 from .config import Config
@@ -15,7 +16,7 @@ def create_app() -> Flask:
     csrf.init_app(app)
     app.register_blueprint(main_bp)
 
-    # Exempt JSON API endpoints from CSRF (session cookie auth still applies)
+    # dont need CSRF for the API since we use session cookies anyway
     from .routes import api_analyze, api_history, api_metrics, api_submission
     csrf.exempt(api_analyze)
     csrf.exempt(api_history)

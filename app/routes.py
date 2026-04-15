@@ -1,3 +1,5 @@
+# routes.py - all the flask routes (pages + API endpoints)
+
 import json
 
 from flask import (
@@ -46,9 +48,7 @@ def serialize_submission(submission: Submission) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
-# Page routes (server-rendered shells)
-# ---------------------------------------------------------------------------
+# --- page routes ---
 
 @main_bp.route("/")
 def index():
@@ -109,9 +109,7 @@ def history():
     return render_template("history.html")
 
 
-# ---------------------------------------------------------------------------
-# JSON API endpoints (consumed by client-side JS)
-# ---------------------------------------------------------------------------
+# --- API endpoints (called from javascript) ---
 
 @main_bp.route("/api/metrics")
 @login_required
@@ -192,9 +190,7 @@ def api_submission(submission_id: int):
     return jsonify(serialize_submission(submission))
 
 
-# ---------------------------------------------------------------------------
-# File exports (still server-side)
-# ---------------------------------------------------------------------------
+# --- file downloads ---
 
 @main_bp.route("/report/<int:submission_id>/csv")
 @login_required
