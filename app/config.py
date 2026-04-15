@@ -13,7 +13,7 @@ class Config:
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     MODEL_ARTIFACTS_DIR = str(BASE_DIR / "app" / "models_artifacts")
-    DATASET_PATH = str(BASE_DIR / "app" / "data" / "sample_news.csv")
+    DATASET_PATH = str(BASE_DIR / "app" / "data" / "combined_dataset.csv")
     REPORTS_DIR = str(BASE_DIR / "reports")
     MAX_CONTENT_LENGTH = 2 * 1024 * 1024
     WTF_CSRF_TIME_LIMIT = None

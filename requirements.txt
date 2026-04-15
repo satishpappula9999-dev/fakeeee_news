@@ -13,3 +13,5 @@ scikit-learn>=1.4,<2
 tensorflow>=2.15,<2.19
 python-dotenv>=1.0
 email_validator>=2.0
+matplotlib>=3.8
+seaborn>=0.13

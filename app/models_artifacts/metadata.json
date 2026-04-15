@@ -1,54 +1,93 @@
 {
-  "trained_at": "2026-03-20T13:12:52.034775",
-  "dataset_size": 15000,
+  "trained_at": "2026-04-15T17:31:53.177584",
+  "dataset_size": 19990,
+  "dataset_sources": [
+    "WELFake",
+    "ISOT",
+    "FakeNewsNet"
+  ],
+  "total_articles": 80587,
   "labels": {
     "real": 0,
     "fake": 1
   },
-  "best_ml_model": "linear_svm",
+  "best_ml_model": "logistic_regression",
   "ml_models": {
     "logistic_regression": {
-      "accuracy": 0.9256,
-      "precision": 0.9118,
-      "recall": 0.9424,
-      "f1_score": 0.9268
+      "accuracy": 0.8834,
+      "precision": 0.9005,
+      "recall": 0.8619,
+      "f1_score": 0.8808,
+      "auc": 0.9559
     },
     "linear_svm": {
-      "accuracy": 0.9312,
-      "precision": 0.9191,
-      "recall": 0.9456,
-      "f1_score": 0.9322
+      "accuracy": 0.879,
+      "precision": 0.8926,
+      "recall": 0.8615,
+      "f1_score": 0.8768,
+      "auc": 0.9539
     },
     "naive_bayes": {
-      "accuracy": 0.8493,
-      "precision": 0.8322,
-      "recall": 0.8752,
-      "f1_score": 0.8531
+      "accuracy": 0.8083,
+      "precision": 0.7921,
+      "recall": 0.8359,
+      "f1_score": 0.8134,
+      "auc": 0.9012
     }
   },
   "dl_model": "bilstm",
   "performance": {
     "ml": {
-      "accuracy": 0.9312,
-      "precision": 0.9191,
-      "recall": 0.9456,
-      "f1_score": 0.9322
+      "accuracy": 0.8834,
+      "precision": 0.9005,
+      "recall": 0.8619,
+      "f1_score": 0.8808,
+      "auc": 0.9559
     },
     "dl": {
-      "accuracy": 0.8845,
-      "precision": 0.8799,
-      "recall": 0.8907,
-      "f1_score": 0.8852
+      "accuracy": 0.8557,
+      "precision": 0.8602,
+      "recall": 0.8495,
+      "f1_score": 0.8548,
+      "auc": 0.936
+    },
+    "stacking_ensemble": {
+      "accuracy": 0.9027,
+      "precision": 0.9132,
+      "recall": 0.8941,
+      "f1_score": 0.9036,
+      "auc": 0.9654
+    },
+    "weighted_ensemble": {
+      "accuracy": 0.8913,
+      "precision": 0.8992,
+      "recall": 0.8863,
+      "f1_score": 0.8927,
+      "auc": 0.962
     }
   },
   "ensemble_weights": {
-    "ml": 0.5129305601408606,
-    "dl": 0.48706943985913936
+    "ml": 0.5075,
+    "dl": 0.4925
   },
   "per_model_weights": {
-    "logistic_regression": 0.2576,
-    "linear_svm": 0.2591,
-    "naive_bayes": 0.2371,
-    "bilstm": 0.2460
+    "logistic_regression": 0.2571,
+    "linear_svm": 0.2559,
+    "naive_bayes": 0.2374,
+    "bilstm": 0.2495
+  },
+  "cv_results": {
+    "logistic_regression": {
+      "mean": 0.8794,
+      "std": 0.0036
+    },
+    "linear_svm": {
+      "mean": 0.876,
+      "std": 0.0032
+    },
+    "naive_bayes": {
+      "mean": 0.8025,
+      "std": 0.0056
+    }
   }
 }

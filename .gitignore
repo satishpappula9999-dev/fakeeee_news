@@ -16,6 +16,12 @@ instance/
 
 # Large data files
 app/data/sample_news.csv
+app/data/combined_dataset.csv
+
+# Model artifacts (too large for git)
+app/models_artifacts/*.joblib
+app/models_artifacts/*.keras
+app/models_artifacts/distilbert/
 
 # Reports
 reports/

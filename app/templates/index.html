@@ -63,7 +63,7 @@
         <p style="font-size:0.78rem;color:var(--muted);margin:0;">{{ metrics.decision_factors.fallback_rule }}</p>
         {% endif %}
 
-        <p class="panel-note">The system compares classical ML and BiLSTM performance, then weights both models for final classification reliability.</p>
+        <p class="panel-note">The system trains 3 ML classifiers and a BiLSTM deep learning model, then combines them via a stacking meta-learner for the final classification decision.</p>
     </div>
 </section>
 
@@ -74,7 +74,7 @@
     </article>
     <article class="card feature-card">
         <h3>Hybrid prediction engine</h3>
-        <p>TF-IDF and classical ML are combined with a BiLSTM text model to capture lexical and contextual signals.</p>
+        <p>TF-IDF features feed three ML classifiers (Logistic Regression, SVM, Naive Bayes), and a Bidirectional LSTM captures sequential context. A stacking meta-learner (Logistic Regression on base model outputs) provides the final ensemble prediction.</p>
     </article>
     <article class="card feature-card">
         <h3>Explainable output</h3>
